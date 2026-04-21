@@ -1,0 +1,45 @@
+services:
+  db:
+    image: postgres:alpine
+    container_name: sp500-db
+    restart: always
+    environment:
+      POSTGRES_USER: devuser
+      POSTGRES_PASSWORD: devpassword
+      POSTGRES_DB: stock_data
+    ports:
+      - "5433:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./db:/docker-entrypoint-initdb.d
+    networks:
+      - stock-net
+
+  scraper:
+    build: .
+    container_name: sp500-scraper
+    depends_on:
+      - db
+    environment:
+      DB_HOST: db
+      DB_USER: devuser
+      DB_PASSWORD: devpassword
+      DB_NAME: stock_data
+    networks:
+      - stock-net
+    develop:
+      watch:
+        - action: sync
+          path: .
+          target: /app
+          ignore:
+            - .git/
+            - __pycache__/
+            - .venv/
+            - db_data/
+
+volumes:
+  db_data:
+
+networks:
+  stock-net:
