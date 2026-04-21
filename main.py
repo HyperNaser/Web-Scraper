@@ -4,11 +4,12 @@ from typing import Any
 from multiprocessing import Queue
 
 import threading
-# import random
 import time
 import sys
 import signal
 import datetime
+
+REQUESTS_LIMIT = 15
 
 stop_event = threading.Event()
 
@@ -34,8 +35,12 @@ def main():
     for i in range(num_of_postgres_schedulers):
         postgres_worker_schedulers.append(PostgresMasterScheduler(input_queue=postgres_queue, stop_event=stop_event))
     
+    symbol_counter = 0
     for symbol in wikiWorker.get_sp_500_companies():
+        if symbol_counter >= REQUESTS_LIMIT:
+            break
         symbol_queue.put(symbol)
+        symbol_counter += 1
 
     for i in range(len(finance_worker_schedulers)):
         symbol_queue.put("DONE")
