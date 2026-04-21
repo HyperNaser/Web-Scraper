@@ -12,19 +12,21 @@ from typing import Any, Optional
 from bs4 import BeautifulSoup
 
 class YahooFinanceScheduler(threading.Thread):
-    def __init__(self, input_queue: Queue[str], output_queue: Optional[Queue[tuple[str, float, datetime.datetime]]], stop_event: threading.Event, **kwargs: Any):
+    def __init__(self, input_queue: Queue[str], output_queues: Optional[list[Queue[tuple[str, float, datetime.datetime]]]], stop_event: threading.Event, **kwargs: Any):
         super().__init__(**kwargs)
         self._input_queue = input_queue
         self._stop_event = stop_event
-        self._output_queue = output_queue
+
+        self._output_queues = output_queues
         self.start()
 
     def run(self):
         while not self._stop_event.is_set():
             symbol = self._input_queue.get()
             if symbol == "DONE":
-                if self._output_queue:
-                    self._output_queue.put(("DONE", 0, datetime.datetime.now(datetime.timezone.utc)))
+                if self._output_queues:
+                    for output_queue in self._output_queues:
+                        output_queue.put(("DONE", 0, datetime.datetime.now(datetime.timezone.utc)))
                 break
 
             financeWorker = YahooFinanceWorker(symbol=symbol)
@@ -32,8 +34,9 @@ class YahooFinanceScheduler(threading.Thread):
             if not price:
                 continue
 
-            if self._output_queue:
-                self._output_queue.put((symbol, price, datetime.datetime.now(datetime.timezone.utc)))
+            if self._output_queues:
+                for output_queue in self._output_queues:
+                    output_queue.put((symbol, price, datetime.datetime.now(datetime.timezone.utc)))
             else:
                 print(f"{symbol}: {price}")
 

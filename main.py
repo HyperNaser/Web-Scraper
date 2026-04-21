@@ -28,7 +28,7 @@ def main():
     finance_worker_schedulers: list[YahooFinanceScheduler] = []
     num_of_finance_schedulers = 4
     for i in range(num_of_finance_schedulers):
-        finance_worker_schedulers.append(YahooFinanceScheduler(input_queue=symbol_queue, output_queue=postgres_queue, stop_event=stop_event))
+        finance_worker_schedulers.append(YahooFinanceScheduler(input_queue=symbol_queue, output_queues=[postgres_queue], stop_event=stop_event))
     
     postgres_worker_schedulers: list[PostgresMasterScheduler] = []
     num_of_postgres_schedulers = 4
