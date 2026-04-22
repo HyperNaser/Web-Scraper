@@ -31,9 +31,6 @@ class YahooFinanceScheduler(threading.Thread):
                 print(f"Timeout of {self._timeout}s reached in {self.__class__.__name__}")
                 break
             if symbol == "DONE":
-                if self._output_queues:
-                    for output_queue in self._output_queues:
-                        output_queue.put(("DONE", 0, datetime.datetime.now(datetime.timezone.utc)))
                 break
 
             financeWorker = YahooFinanceWorker(symbol=symbol)
@@ -48,6 +45,12 @@ class YahooFinanceScheduler(threading.Thread):
                 print(f"{symbol}: {price}")
 
             time.sleep(random.uniform(0.2, 0.35))
+        
+        if self._output_queues:
+            for output_queue in self._output_queues:
+                for _ in range(20):
+                    output_queue.put(("DONE", 0, datetime.datetime.now(datetime.timezone.utc)))
+
 
 
 class YahooFinanceWorker():

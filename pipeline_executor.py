@@ -30,13 +30,17 @@ class YamlPipelineExecutor():
             worker_name: str = worker["name"]
             num_instances: int = worker.get("instances", 1)
             
-            init_params: dict[str, Optional[Union[Queue[Any], list[Queue[Any]], threading.Event, float]]] = {
+            init_params: dict[str, Optional[Union[Queue[Any], list[Queue[Any]], threading.Event, float, list[str]]]] = {
                 'input_queue': self._queues[input_queue] if input_queue else None,
                 'output_queues': [self._queues[output_queue] for output_queue in output_queues] if output_queues else None,
                 'stop_event': self._event,
                 'timeout': self._timeout
             }
             
+            input_values: list[str] = worker.get("input_values")
+            if input_values:
+                init_params["input_values"] = input_values
+
             self._workers[worker_name] = []
             for _ in range(num_instances):
                 self._workers[worker_name].append(WorkerClass(**init_params))
@@ -54,5 +58,4 @@ class YamlPipelineExecutor():
         self._load_pipeline()
         self._initialize_queues()
         self._initialize_workers()
-        # self._join_workers()
-
+        self._join_workers()

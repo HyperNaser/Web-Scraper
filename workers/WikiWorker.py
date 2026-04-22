@@ -1,11 +1,45 @@
 import requests
+import threading
 from bs4 import BeautifulSoup
-from typing import Iterator
+from multiprocessing import Queue
+from typing import Iterator, Any, Optional
 from ._config import USER_AGENT, TIMEOUT
 
+class WikiWorkerMasterScheduler(threading.Thread):
+    def __init__(self, input_queue: Any, output_queues: Optional[list[Queue[Any]]],
+                 stop_event: threading.Event, timeout: Any, **kwargs: Any):
+        self._input_values = kwargs.pop("input_values")
+        self._request_limit: int = 5
+        if "request_limit" in kwargs:
+            self._request_limit = kwargs.pop("request_limit")
+        super().__init__(**kwargs)
+        self._stop_event = stop_event
+        self._output_queues = output_queues
+        self.start()
+    
+    def run(self):
+        for value in self._input_values:
+            if self._stop_event.is_set():
+                break
+            else:
+                wikiWorker = WikiWorker(value)            
+                symbol_counter = 0
+                for symbol in wikiWorker.get_sp_500_companies():
+                    if symbol_counter >= self._request_limit:
+                        break
+                    if self._output_queues:
+                        for output_queue in self._output_queues:
+                            output_queue.put(symbol)
+                    symbol_counter += 1
+        if self._output_queues:
+            for output_queue in self._output_queues:
+                for _ in range(20):
+                    output_queue.put("DONE")
+
+
 class WikiWorker():
-    def __init__(self) -> None:
-        self._url = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
+    def __init__(self, url: str) -> None:
+        self._url = url
 
     @staticmethod
     def _extract_company_symbols(page_html: str):
