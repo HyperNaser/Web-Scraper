@@ -14,8 +14,6 @@ import datetime
 # TODO: proper logging instead of print
 # TODO: better typing enforcement
 
-REQUESTS_LIMIT = 15
-
 stop_event = threading.Event()
 
 def signal_handler(sig: Any, frame: Any):

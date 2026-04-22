@@ -5,11 +5,13 @@ from multiprocessing import Queue
 from typing import Iterator, Any, Optional
 from ._config import USER_AGENT, TIMEOUT
 
+REQUESTS_LIMIT = 5
+
 class WikiWorkerMasterScheduler(threading.Thread):
     def __init__(self, input_queue: Any, output_queues: Optional[list[Queue[Any]]],
                  stop_event: threading.Event, timeout: Any, **kwargs: Any):
         self._input_values = kwargs.pop("input_values")
-        self._request_limit: int = 5
+        self._request_limit: int = REQUESTS_LIMIT
         if "request_limit" in kwargs:
             self._request_limit = kwargs.pop("request_limit")
         super().__init__(**kwargs)
