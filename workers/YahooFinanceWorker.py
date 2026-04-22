@@ -6,23 +6,30 @@ import random
 import datetime
 
 from multiprocessing import Queue
+from queue import Empty
 
 from ._config import USER_AGENT, TIMEOUT
 from typing import Any, Optional
 from bs4 import BeautifulSoup
 
 class YahooFinanceScheduler(threading.Thread):
-    def __init__(self, input_queue: Queue[str], output_queues: Optional[list[Queue[tuple[str, float, datetime.datetime]]]], stop_event: threading.Event, **kwargs: Any):
+    def __init__(self, input_queue: Queue[str], output_queues: Optional[list[Queue[tuple[str, float, datetime.datetime]]]],
+                stop_event: threading.Event, timeout: float, **kwargs: Any):
         super().__init__(**kwargs)
         self._input_queue = input_queue
         self._stop_event = stop_event
+        self._timeout = timeout
 
         self._output_queues = output_queues
         self.start()
 
     def run(self):
         while not self._stop_event.is_set():
-            symbol = self._input_queue.get()
+            try:
+                symbol = self._input_queue.get(timeout=self._timeout)
+            except Empty:
+                print(f"Timeout of {self._timeout}s reached in {self.__class__.__name__}")
+                break
             if symbol == "DONE":
                 if self._output_queues:
                     for output_queue in self._output_queues:

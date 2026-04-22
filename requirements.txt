@@ -5,6 +5,7 @@ greenlet==3.4.0
 idna==3.11
 psycopg==3.3.3
 psycopg-binary==3.3.3
+PyYAML==6.0.3
 requests==2.33.1
 soupsieve==2.8.3
 SQLAlchemy==2.0.49

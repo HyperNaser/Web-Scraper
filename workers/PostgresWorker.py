@@ -1,5 +1,6 @@
 import threading
 from multiprocessing import Queue
+from queue import Empty
 from typing import Any
 from sqlalchemy import create_engine
 from sqlalchemy.sql import text
@@ -7,15 +8,22 @@ import datetime
 import os
 
 class PostgresMasterScheduler(threading.Thread):
-    def __init__(self, input_queue: Queue[tuple[str, float, datetime.datetime]], stop_event: threading.Event, **kwargs: Any):
+    def __init__(self, input_queue: Queue[tuple[str, float, datetime.datetime]], output_queues: Any,
+                 stop_event: threading.Event, timeout: float, **kwargs: Any):
         super().__init__(**kwargs)
         self._input_queue = input_queue
         self._stop_event = stop_event
+        self._timeout = timeout
         self.start()
     
     def run(self):
         while not self._stop_event.is_set():
-            val = self._input_queue.get()
+            try:
+                val = self._input_queue.get(timeout=self._timeout)
+            except Empty:
+                print(f"Timeout of {self._timeout}s reached in {self.__class__.__name__}")
+                break
+
             if val[0] == "DONE":
                 break
 

@@ -1,4 +1,6 @@
+#type: ignore
 from workers import WikiWorker, YahooFinanceScheduler, PostgresMasterScheduler
+from pipeline_executor import YamlPipelineExecutor
 from typing import Any
 
 from multiprocessing import Queue
@@ -8,6 +10,9 @@ import time
 import sys
 import signal
 import datetime
+
+# TODO: proper logging instead of print
+# TODO: better typing enforcement
 
 REQUESTS_LIMIT = 15
 
@@ -19,39 +24,27 @@ def signal_handler(sig: Any, frame: Any):
     sys.exit(0)
 
 def main():
-    symbol_queue: Queue[str] = Queue()
-    postgres_queue: Queue[tuple[str, float, datetime.datetime]] = Queue()
+    print("entering main", flush=True)
+    yamlPipelineExecutor = YamlPipelineExecutor("pipelines/scraper_pipeline.yaml", event=stop_event, timeout=15)
+    yamlPipelineExecutor.process_pipeline()
     start_time = time.time()
 
     wikiWorker = WikiWorker()
-
-    finance_worker_schedulers: list[YahooFinanceScheduler] = []
-    num_of_finance_schedulers = 4
-    for i in range(num_of_finance_schedulers):
-        finance_worker_schedulers.append(YahooFinanceScheduler(input_queue=symbol_queue, output_queues=[postgres_queue], stop_event=stop_event))
-    
-    postgres_worker_schedulers: list[PostgresMasterScheduler] = []
-    num_of_postgres_schedulers = 4
-    for i in range(num_of_postgres_schedulers):
-        postgres_worker_schedulers.append(PostgresMasterScheduler(input_queue=postgres_queue, stop_event=stop_event))
     
     symbol_counter = 0
     for symbol in wikiWorker.get_sp_500_companies():
         if symbol_counter >= REQUESTS_LIMIT:
             break
-        symbol_queue.put(symbol)
+        yamlPipelineExecutor._queues["SymbolQueue"].put(symbol) #type: ignore
         symbol_counter += 1
 
-    for i in range(len(finance_worker_schedulers)):
-        symbol_queue.put("DONE")
-        
-    for i in range(len(finance_worker_schedulers)):
-        finance_worker_schedulers[i].join()
-        
-    for i in range(len(postgres_worker_schedulers)):
-        postgres_worker_schedulers[i].join()
+    for _ in range(20):
+        yamlPipelineExecutor._queues["SymbolQueue"].put("DONE") #type: ignore
+    
+    print("joining workers", flush=True)
+    yamlPipelineExecutor._join_workers() #type: ignore
 
-    print(f"Extracting time took {round(time.time() - start_time, 1)}s")
+    print(f"Extracting time took {round(time.time() - start_time, 1)}s", flush=True)
 
 signal.signal(signal.SIGINT, signal_handler)
 
