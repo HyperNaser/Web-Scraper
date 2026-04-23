@@ -1,11 +1,14 @@
 import requests
 import threading
+import logging
 from bs4 import BeautifulSoup
 from multiprocessing import Queue
 from typing import Iterator, Any, Optional
 from ._config import USER_AGENT, TIMEOUT
 
 REQUESTS_LIMIT = 5
+
+logger = logging.getLogger(__name__)
 
 class WikiWorkerMasterScheduler(threading.Thread):
     def __init__(self, input_queue: Any, output_queues: Optional[list[Queue[Any]]],
@@ -28,6 +31,7 @@ class WikiWorkerMasterScheduler(threading.Thread):
                 symbol_counter = 0
                 for symbol in wikiWorker.get_sp_500_companies():
                     if symbol_counter >= self._request_limit:
+                        logger.info(f"Limit of {self._request_limit} requests reached")
                         break
                     if self._output_queues:
                         for output_queue in self._output_queues:
@@ -53,9 +57,12 @@ class WikiWorker():
             yield symbol.text.strip()
 
     def get_sp_500_companies(self) -> Iterator[str]:
-        response = requests.get(self._url, headers={
-            "User-Agent": USER_AGENT,
-        }, timeout=TIMEOUT)
-        if response.status_code != 200:
-            raise Exception(f"Get request to [{response.url}] failed with status code [{response.status_code}]")
-        yield from self._extract_company_symbols(response.text)
+        try:
+            response = requests.get(self._url, headers={
+                "User-Agent": USER_AGENT,
+            }, timeout=TIMEOUT)
+            if response.status_code != 200:
+                raise Exception(f"Get request to [{response.url}] failed with status code [{response.status_code}]")
+            yield from self._extract_company_symbols(response.text)
+        except Exception as e:
+            logger.error(f"An error occured: {e}")

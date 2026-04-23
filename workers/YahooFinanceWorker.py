@@ -4,6 +4,7 @@ import requests
 import time
 import random
 import datetime
+import logging
 
 from multiprocessing import Queue
 from queue import Empty
@@ -11,6 +12,8 @@ from queue import Empty
 from ._config import USER_AGENT, TIMEOUT
 from typing import Any, Optional, Union
 from bs4 import BeautifulSoup
+
+logger = logging.getLogger(__name__)
 
 class YahooFinanceScheduler(threading.Thread):
     def __init__(self, input_queue: Queue[str], output_queues: Optional[list[Queue[Union[tuple[str, float, datetime.datetime], str]]]],
@@ -28,9 +31,10 @@ class YahooFinanceScheduler(threading.Thread):
             try:
                 symbol = self._input_queue.get(timeout=self._timeout)
             except Empty:
-                print(f"Timeout of {self._timeout}s reached in {self.__class__.__name__}")
+                logger.warning(f"Timeout of {self._timeout}s reached in {self.__class__.__name__}")
                 break
             if symbol == "DONE":
+                logger.info("Recieved done signal, shutting down...")
                 break
 
             financeWorker = YahooFinanceWorker(symbol=symbol)
@@ -42,7 +46,7 @@ class YahooFinanceScheduler(threading.Thread):
                 for output_queue in self._output_queues:
                     output_queue.put((symbol, price, datetime.datetime.now(datetime.timezone.utc)))
             else:
-                print(f"{symbol}: {price}")
+                logging.info(f"{symbol}: {price}")
 
             time.sleep(random.uniform(0.2, 0.35))
 
@@ -76,9 +80,5 @@ class YahooFinanceWorker():
 
             return float(price.replace(",", "").strip())
         except Exception as e:
-            print(f"[!] {self._symbol}: An error occurred: {e}")
+            logger.error(f"{self._symbol}: An error occurred: {e}")
             return None
-        
-
-        
-        

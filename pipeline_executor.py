@@ -1,10 +1,13 @@
 import importlib
 
 import yaml
+import logging
 import time
 import threading
 from multiprocessing import Queue
 from typing import Any, Optional, Union
+
+logger = logging.getLogger(__name__)
 
 class YamlPipelineExecutor(threading.Thread):
     def __init__(self, pipeline_path: str, stop_event: threading.Event, timeout: float):
@@ -36,8 +39,10 @@ class YamlPipelineExecutor(threading.Thread):
             num_instances: int = worker.get("instances", 1)
             
             self._downstream_queues[worker_name] = output_queues
+            logger.info(f"Registered {worker_name}'s downstream queues")
             if input_queue:
                 self._queue_consumers[input_queue] = num_instances
+                logger.info(f"Registered {num_instances} of consumers to {input_queue}'s queue")
 
             init_params: dict[str, Optional[Union[Queue[Any], list[Queue[Any]], threading.Event, float, list[str]]]] = {
                 'input_queue': self._queues[input_queue] if input_queue else None,
@@ -61,26 +66,37 @@ class YamlPipelineExecutor(threading.Thread):
 
     def process_pipeline(self):
         self._load_pipeline()
+        logger.info("Pipeline loaded")
         self._initialize_queues()
+        logger.info("Queues initialized")
         self._initialize_workers()
+        logger.info("Workers initialized")
     
     def run(self):
         self.process_pipeline()
-        total_workers_alive = 0
-        while total_workers_alive != 0:
+        logger.info("Monitoring routine started")
+        while True:
             total_workers_alive = 0
+            workers_to_delete: list[str] = []
             for worker_name in self._workers:
                 total_instances_alive = 0
                 for worker_instance in self._workers[worker_name]:
                     if worker_instance.is_alive():
                         total_instances_alive += 1
                 total_workers_alive += total_instances_alive
-                print(f"total workers alive: {total_workers_alive}")
+                logger.info(f"Total {worker_name}'s alive: {total_workers_alive}")
                 if self._stop_event.is_set() or total_instances_alive == 0:
                     if self._downstream_queues[worker_name]:
                         for downstream_queue in self._downstream_queues[worker_name]:
                             num_of_consumers = self._queue_consumers[downstream_queue]
+                            logger.info(f"Shutting down {num_of_consumers} consumers")
                             for _ in range(num_of_consumers):
                                 self._queues[downstream_queue].put("DONE")
-                    del self._workers[worker_name]
+                    workers_to_delete.append(worker_name)
+            for worker_name in workers_to_delete:
+                logger.info(f"Deleting {worker_name} from workers")
+                del self._workers[worker_name]
+            if total_workers_alive == 0:
+                break
             time.sleep(3)
+        logger.info("Monitoring routine is shutting down")
