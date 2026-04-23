@@ -54,3 +54,4 @@ class PostgresWorker():
                                               "price": self._price,
                                               "extracted_time": self._extracted_time})
             conn.commit()
+            print(f"{self._symbol} inserted into postgres database")

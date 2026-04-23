@@ -33,10 +33,6 @@ class WikiWorkerMasterScheduler(threading.Thread):
                         for output_queue in self._output_queues:
                             output_queue.put(symbol)
                     symbol_counter += 1
-        if self._output_queues:
-            for output_queue in self._output_queues:
-                for _ in range(20):
-                    output_queue.put("DONE")
 
 
 class WikiWorker():

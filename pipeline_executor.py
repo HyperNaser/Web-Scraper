@@ -1,17 +1,22 @@
 import importlib
 
 import yaml
+import time
 import threading
 from multiprocessing import Queue
 from typing import Any, Optional, Union
 
-class YamlPipelineExecutor():
-    def __init__(self, pipeline_path: str, event: threading.Event, timeout: float):
+class YamlPipelineExecutor(threading.Thread):
+    def __init__(self, pipeline_path: str, stop_event: threading.Event, timeout: float):
+        super().__init__()
         self._pipeline_path = pipeline_path
-        self._queues: dict[str, Queue[Any]]= {}
-        self._workers: dict[str, list[object]]= {}
-        self._event = event
+        self._stop_event = stop_event
         self._timeout = timeout
+
+        self._queues: dict[str, Queue[Any]]= {}
+        self._workers: dict[str, list[threading.Thread]]= {}
+        self._queue_consumers: dict[str, int] = {}
+        self._downstream_queues: dict[str, list[str]] = {}
 
     def _load_pipeline(self):
         with open(self._pipeline_path, "r") as file:
@@ -30,10 +35,14 @@ class YamlPipelineExecutor():
             worker_name: str = worker["name"]
             num_instances: int = worker.get("instances", 1)
             
+            self._downstream_queues[worker_name] = output_queues
+            if input_queue:
+                self._queue_consumers[input_queue] = num_instances
+
             init_params: dict[str, Optional[Union[Queue[Any], list[Queue[Any]], threading.Event, float, list[str]]]] = {
                 'input_queue': self._queues[input_queue] if input_queue else None,
                 'output_queues': [self._queues[output_queue] for output_queue in output_queues] if output_queues else None,
-                'stop_event': self._event,
+                'stop_event': self._stop_event,
                 'timeout': self._timeout
             }
             
@@ -48,14 +57,30 @@ class YamlPipelineExecutor():
     def _join_workers(self):
         for worker_name in self._workers:
             for worker_instance in self._workers[worker_name]:
-                if isinstance(worker_instance, threading.Thread):
-                    worker_instance.join()
-                else:
-                    print(f"{worker_name} does not extend threading.Thread")
-                    break
+                worker_instance.join()
 
     def process_pipeline(self):
         self._load_pipeline()
         self._initialize_queues()
         self._initialize_workers()
-        self._join_workers()
+    
+    def run(self):
+        self.process_pipeline()
+        total_workers_alive = 0
+        while total_workers_alive != 0:
+            total_workers_alive = 0
+            for worker_name in self._workers:
+                total_instances_alive = 0
+                for worker_instance in self._workers[worker_name]:
+                    if worker_instance.is_alive():
+                        total_instances_alive += 1
+                total_workers_alive += total_instances_alive
+                print(f"total workers alive: {total_workers_alive}")
+                if self._stop_event.is_set() or total_instances_alive == 0:
+                    if self._downstream_queues[worker_name]:
+                        for downstream_queue in self._downstream_queues[worker_name]:
+                            num_of_consumers = self._queue_consumers[downstream_queue]
+                            for _ in range(num_of_consumers):
+                                self._queues[downstream_queue].put("DONE")
+                    del self._workers[worker_name]
+            time.sleep(3)

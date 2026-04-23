@@ -9,11 +9,11 @@ from multiprocessing import Queue
 from queue import Empty
 
 from ._config import USER_AGENT, TIMEOUT
-from typing import Any, Optional
+from typing import Any, Optional, Union
 from bs4 import BeautifulSoup
 
 class YahooFinanceScheduler(threading.Thread):
-    def __init__(self, input_queue: Queue[str], output_queues: Optional[list[Queue[tuple[str, float, datetime.datetime]]]],
+    def __init__(self, input_queue: Queue[str], output_queues: Optional[list[Queue[Union[tuple[str, float, datetime.datetime], str]]]],
                 stop_event: threading.Event, timeout: float, **kwargs: Any):
         super().__init__(**kwargs)
         self._input_queue = input_queue
@@ -45,12 +45,6 @@ class YahooFinanceScheduler(threading.Thread):
                 print(f"{symbol}: {price}")
 
             time.sleep(random.uniform(0.2, 0.35))
-        
-        if self._output_queues:
-            for output_queue in self._output_queues:
-                for _ in range(20):
-                    output_queue.put(("DONE", 0, datetime.datetime.now(datetime.timezone.utc)))
-
 
 
 class YahooFinanceWorker():
